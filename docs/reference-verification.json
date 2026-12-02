@@ -1,0 +1,66 @@
+[
+  {
+    "repository": "langchain-ai/langgraph",
+    "status": 200,
+    "url": "https://github.com/langchain-ai/langgraph",
+    "description": "Build resilient agents.",
+    "license": "MIT",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "microsoft/AgentRx",
+    "status": 200,
+    "url": "https://github.com/microsoft/AgentRx",
+    "description": null,
+    "license": "MIT",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "InfiAgent/InfiAgent",
+    "status": 200,
+    "url": "https://github.com/InfiAgent/InfiAgent",
+    "description": "InfiAgent-DABench: Evaluating Agents on Data Analysis Tasks (ICML 2024)",
+    "license": "Apache-2.0",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "microsoft/RD-Agent",
+    "status": 200,
+    "url": "https://github.com/microsoft/RD-Agent",
+    "description": "Research and development (R&D) is crucial for the enhancement of industrial productivity, especially in the AI era, where the core aspects of R&D are mainly focused on data and models. We are committed to automating these high-value generic R&D processes through R&D-Agent, which lets AI drive data-driven AI. \ud83d\udd17https://aka.ms/RD-Agent-Tech-Report",
+    "license": "MIT",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "shap/shap",
+    "status": 200,
+    "url": "https://github.com/shap/shap",
+    "description": "A game theoretic approach to explain the output of any machine learning model.",
+    "license": "MIT",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "networkx/networkx",
+    "status": 200,
+    "url": "https://github.com/networkx/networkx",
+    "description": "Network Analysis in Python",
+    "license": "NOASSERTION",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "unionai-oss/pandera",
+    "status": 200,
+    "url": "https://github.com/unionai-oss/pandera",
+    "description": "A light-weight, flexible, and expressive statistical data testing library",
+    "license": "MIT",
+    "checked": "2026-12-02"
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "status": 200,
+    "url": "https://github.com/scikit-learn/scikit-learn",
+    "description": "scikit-learn: machine learning in Python",
+    "license": "BSD-3-Clause",
+    "checked": "2026-12-02"
+  }
+]

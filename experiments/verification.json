@@ -1,0 +1,14 @@
+{
+  "python": "3.12.14",
+  "platform": "Linux",
+  "full_suite": {
+    "passed": 86,
+    "seconds": 110.82
+  },
+  "additional_tests": 2,
+  "distinct_tests_passed": 88,
+  "ui_workspaces_passed": 11,
+  "benchmark_evaluations": 270,
+  "demo_recovery_operations": 4,
+  "demo_full_restart_operations": 36
+}

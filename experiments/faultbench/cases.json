@@ -1,0 +1,212 @@
+[
+  {
+    "case_id": "revenue-11",
+    "fault": "revenue",
+    "seed": 11,
+    "split": "development",
+    "category": "statistical"
+  },
+  {
+    "case_id": "denominator-11",
+    "fault": "denominator",
+    "seed": 11,
+    "split": "development",
+    "category": "statistical"
+  },
+  {
+    "case_id": "chart-11",
+    "fault": "chart",
+    "seed": 11,
+    "split": "development",
+    "category": "visualization"
+  },
+  {
+    "case_id": "claim-11",
+    "fault": "claim",
+    "seed": 11,
+    "split": "development",
+    "category": "report"
+  },
+  {
+    "case_id": "leakage-11",
+    "fault": "leakage",
+    "seed": 11,
+    "split": "development",
+    "category": "leakage"
+  },
+  {
+    "case_id": "metric-11",
+    "fault": "metric",
+    "seed": 11,
+    "split": "development",
+    "category": "evaluation"
+  },
+  {
+    "case_id": "missing-11",
+    "fault": "missing",
+    "seed": 11,
+    "split": "development",
+    "category": "data_quality"
+  },
+  {
+    "case_id": "alignment-11",
+    "fault": "alignment",
+    "seed": 11,
+    "split": "development",
+    "category": "preprocessing"
+  },
+  {
+    "case_id": "target_leakage-11",
+    "fault": "target_leakage",
+    "seed": 11,
+    "split": "development",
+    "category": "leakage"
+  },
+  {
+    "case_id": "explanation-11",
+    "fault": "explanation",
+    "seed": 11,
+    "split": "development",
+    "category": "explainability"
+  },
+  {
+    "case_id": "revenue-29",
+    "fault": "revenue",
+    "seed": 29,
+    "split": "held_out",
+    "category": "statistical"
+  },
+  {
+    "case_id": "denominator-29",
+    "fault": "denominator",
+    "seed": 29,
+    "split": "held_out",
+    "category": "statistical"
+  },
+  {
+    "case_id": "chart-29",
+    "fault": "chart",
+    "seed": 29,
+    "split": "held_out",
+    "category": "visualization"
+  },
+  {
+    "case_id": "claim-29",
+    "fault": "claim",
+    "seed": 29,
+    "split": "held_out",
+    "category": "report"
+  },
+  {
+    "case_id": "leakage-29",
+    "fault": "leakage",
+    "seed": 29,
+    "split": "held_out",
+    "category": "leakage"
+  },
+  {
+    "case_id": "metric-29",
+    "fault": "metric",
+    "seed": 29,
+    "split": "held_out",
+    "category": "evaluation"
+  },
+  {
+    "case_id": "missing-29",
+    "fault": "missing",
+    "seed": 29,
+    "split": "held_out",
+    "category": "data_quality"
+  },
+  {
+    "case_id": "alignment-29",
+    "fault": "alignment",
+    "seed": 29,
+    "split": "held_out",
+    "category": "preprocessing"
+  },
+  {
+    "case_id": "target_leakage-29",
+    "fault": "target_leakage",
+    "seed": 29,
+    "split": "held_out",
+    "category": "leakage"
+  },
+  {
+    "case_id": "explanation-29",
+    "fault": "explanation",
+    "seed": 29,
+    "split": "held_out",
+    "category": "explainability"
+  },
+  {
+    "case_id": "clean-100",
+    "fault": null,
+    "seed": 100,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-101",
+    "fault": null,
+    "seed": 101,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-102",
+    "fault": null,
+    "seed": 102,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-103",
+    "fault": null,
+    "seed": 103,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-104",
+    "fault": null,
+    "seed": 104,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-105",
+    "fault": null,
+    "seed": 105,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-106",
+    "fault": null,
+    "seed": 106,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-107",
+    "fault": null,
+    "seed": 107,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-108",
+    "fault": null,
+    "seed": 108,
+    "split": "clean_control",
+    "category": "clean"
+  },
+  {
+    "case_id": "clean-109",
+    "fault": null,
+    "seed": 109,
+    "split": "clean_control",
+    "category": "clean"
+  }
+]

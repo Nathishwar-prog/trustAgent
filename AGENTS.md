@@ -1,0 +1,3 @@
+# TrustDS development instructions
+Preserve user files. Implement deterministic, typed analytical tools; never execute generated code.
+SCAR correctness precedes optimization: unknown dependencies invalidate conservatively. Preserve immutable artifact history; publish only current independently validated evidence. Do not read benchmark truth from recovery code. Keep raw datasets immutable. Fit preprocessing on training rows only. Never claim benchmarks, API calls or tests succeeded without running them. Offline mode must work without credentials. Run `pytest` and `python -m scripts.demo` before delivery. Update PROJECT_STATUS.md with honest limitations. Do not commit runtime data, credentials or virtual environments.
