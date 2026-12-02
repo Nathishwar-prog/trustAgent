@@ -3,6 +3,9 @@
 import hashlib
 import json
 import uuid
+import time
+from sqlalchemy import text
+from trustds.database.migrations import migrate
 from datetime import datetime, timezone
 import networkx as nx
 from sqlalchemy import (
@@ -79,6 +82,7 @@ class Registry:
             conn.execute("PRAGMA journal_mode=WAL")
 
         Base.metadata.create_all(self.engine)
+        self.schema_version = migrate(self.engine)
 
     def put(self, kind, payload, key=None):
         key = key or uuid.uuid4().hex
@@ -194,14 +198,20 @@ class Registry:
 
     def artifacts(self, run_id, current=False):
         with Session(self.engine) as s:
-            ids = list(
-                s.scalars(
-                    select(Artifact.id)
-                    .where(Artifact.run_id == run_id)
-                    .order_by(Artifact.version)
-                )
-            )
-        all_ = [self.artifact(i) for i in ids]
+            rows = s.scalars(
+                select(Artifact)
+                .where(Artifact.run_id == run_id)
+                .order_by(Artifact.version)
+            ).all()
+            all_ = [
+                {
+                    **json.loads(a.meta),
+                    "name": a.name,
+                    "validation_status": a.status,
+                    "payload": json.loads(a.payload),
+                }
+                for a in rows
+            ]
         if not current:
             return all_
         latest = {}
@@ -248,3 +258,28 @@ class Registry:
         # Edges must agree with immutable producer metadata.
         if parent not in b["input_artifact_ids"]:
             raise ValueError("Dependency not declared by producer")
+
+    def checkpoint(self, run_id, name, artifact_id, state):
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO operation_checkpoints(run_id,name,artifact_id,state,updated_at) VALUES (:run,:name,:artifact,:state,:now) ON CONFLICT(run_id,name) DO UPDATE SET artifact_id=excluded.artifact_id,state=excluded.state,updated_at=excluded.updated_at"
+                ),
+                {
+                    "run": run_id,
+                    "name": name,
+                    "artifact": artifact_id,
+                    "state": state,
+                    "now": time.time(),
+                },
+            )
+
+    def checkpoints(self, run_id):
+        with self.engine.connect() as conn:
+            return [
+                dict(r)
+                for r in conn.execute(
+                    text("SELECT * FROM operation_checkpoints WHERE run_id=:run"),
+                    {"run": run_id},
+                ).mappings()
+            ]

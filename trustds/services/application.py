@@ -16,19 +16,15 @@ from trustds.scar.engine import recover
 
 
 class Application:
-    def __init__(self, settings=None):
+    def __init__(self, settings=None, recover_on_start=True):
         self.settings = (settings or Settings()).prepare()
         self.registry = Registry(self.settings.storage_root)
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trustds")
         self.lock = threading.RLock()
-        # A terminated local worker cannot safely be reported as still running.
-        for run in self.registry.list("run"):
-            if run.get("status") in ("queued", "running", "recovering"):
-                run.update(
-                    status="human_review",
-                    error="Worker restarted; resume explicitly to revalidate artifacts",
-                )
-                self.registry.put("run", run, run["id"])
+        if recover_on_start:
+            from trustds.services.processes import recover_interrupted
+
+            recover_interrupted(self)
 
     def upload(self, content, filename):
         key, df = ingest(content, filename, self.settings)
@@ -81,6 +77,14 @@ class Application:
         )
 
     def execute(self, key):
+        if not self.settings.isolated_workers:
+            return self._execute_local(key)
+        from trustds.services.processes import supervise
+
+        with self.lock:
+            return supervise(self, key, "execute")
+
+    def _execute_local(self, key):
         with self.lock:
             record = self.registry.get(key, "run")
             if record.get("cancel_requested"):
@@ -115,6 +119,25 @@ class Application:
             self.registry.put("run", record, key)
 
     def repair(self, key, policy="scar", **kwargs):
+        if not self.settings.isolated_workers:
+            return self._repair_local(key, policy, **kwargs)
+        from trustds.services.processes import supervise
+
+        with self.lock:
+            record = supervise(self, key, "repair", dict(policy=policy, **kwargs))
+        return record.get(
+            "last_recovery",
+            dict(
+                status=record["status"],
+                affected=[],
+                preserved=[],
+                attempts=0,
+                operations=0,
+                seconds=0.0,
+            ),
+        )
+
+    def _repair_local(self, key, policy="scar", **kwargs):
         with self.lock:
             run = self.registry.get(key, "run")
             run["status"] = "recovering"
@@ -157,6 +180,12 @@ class Application:
             return result
 
     def report(self, key, format="markdown"):
+        if self.registry.get(key, "run")["status"] != "verified":
+            raise ValueError("Report blocked: run is not verified")
+        with self.lock:
+            return self._report_local(key, format)
+
+    def _report_local(self, key, format="markdown"):
         run = self.registry.get(key, "run")
         w = self.workflow(key)
         checks = w.verify_all()
@@ -180,6 +209,12 @@ class Application:
             limitations=latest["report"]["payload"]["limitations"],
             recoveries=self.registry.logs(key, "recovery"),
         )
+        if "grouped" in latest:
+            data["grouped"] = {
+                "artifact_id": latest["grouped"]["artifact_id"],
+                "version": latest["grouped"]["version"],
+                **latest["grouped"]["payload"],
+            }
         if format == "json":
             return data
         if format == "csv":
@@ -195,6 +230,21 @@ class Application:
             + "\n\n## Limitations\n\n"
             + "\n".join("- " + x for x in data["limitations"])
         )
+        if "grouped" in data:
+            grouped = data["grouped"]
+            md += (
+                "\n\n## Grouped "
+                + grouped["aggregation"]
+                + " of "
+                + grouped["column"]
+                + "\n\nEvidence `"
+                + grouped["artifact_id"]
+                + "`, version "
+                + str(grouped["version"])
+                + "\n\n"
+            )
+            for row in grouped["groups"]:
+                md += f"- {row['group']}: {row['value']} (non-missing n={row['n']})\n"
         if format == "html":
             return (
                 '<!doctype html><meta charset="utf-8"><title>TrustDS report</title><pre>'

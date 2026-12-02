@@ -1,0 +1,33 @@
+services:
+  backend:
+    build: .
+    ports:
+      - "127.0.0.1:8008:8008"
+    volumes:
+      - trustds-data:/app/runtime
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-offline}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      API_AUTH_TOKEN: ${API_AUTH_TOKEN:-}
+    mem_limit: 4g
+    cpus: 2
+    restart: unless-stopped
+  frontend:
+    build: .
+    command: ["python", "-m", "streamlit", "run", "frontend/app.py", "--server.address", "0.0.0.0", "--server.port", "8501"]
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      API_URL: http://backend:8008
+      API_AUTH_TOKEN: ${API_AUTH_TOKEN:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health')"]
+    mem_limit: 1g
+    cpus: 1
+volumes:
+  trustds-data:

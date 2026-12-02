@@ -206,6 +206,7 @@ def fit(df, task, split):
         preprocessing="median/mode imputation; train-only scaling and one-hot encoding",
         task_type=task.task_type,
     )
+    metadata["pipeline_state"] = pipeline_evidence(model)
     return model, metadata
 
 
@@ -294,3 +295,32 @@ def explain(model, df, split, model_id):
         method="SHAP permutation; 20 training background rows, 5 test explanations",
         limitation="Sampled model behavior; not causal attribution",
     )
+
+
+def pipeline_evidence(model):
+    """Extract actual fitted state, not merely claimed fitting row IDs."""
+    pre = model.named_steps["preprocess"]
+    evidence = {}
+    for name, transformer, columns in pre.transformers_:
+        if name == "remainder" or not len(columns):
+            continue
+        if name == "numeric":
+            evidence["numeric"] = {
+                "columns": list(columns),
+                "imputer": transformer.named_steps["impute"].statistics_.tolist(),
+                "mean": transformer.named_steps["scale"].mean_.tolist(),
+                "variance": transformer.named_steps["scale"].var_.tolist(),
+                "samples": int(transformer.named_steps["scale"].n_samples_seen_),
+            }
+        elif name == "categorical":
+            evidence["categorical"] = {
+                "columns": list(columns),
+                "imputer": [
+                    str(v) for v in transformer.named_steps["impute"].statistics_
+                ],
+                "categories": [
+                    [str(v) for v in values]
+                    for values in transformer.named_steps["encode"].categories_
+                ],
+            }
+    return evidence

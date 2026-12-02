@@ -2,6 +2,10 @@
 
 import json
 import os
+import secrets
+from dotenv import load_dotenv
+
+load_dotenv()
 import httpx
 import pandas as pd
 import plotly.express as px
@@ -13,13 +17,29 @@ st.markdown(
     """<style>.block-container{padding-top:2rem;max-width:1400px}h1{letter-spacing:-.04em}div[data-testid="stMetric"]{border:1px solid #64748b55;border-radius:12px;padding:16px} .hero{padding:24px;border-left:4px solid #14b8a6;background:#14b8a611;border-radius:8px;margin-bottom:24px}</style>""",
     unsafe_allow_html=True,
 )
+AUTH_TOKEN = os.getenv("API_AUTH_TOKEN", "")
+if AUTH_TOKEN and not st.session_state.get("authenticated"):
+    st.title("TrustDS AI access")
+    supplied = st.text_input("Access token", type="password")
+    if st.button("Sign in"):
+        if secrets.compare_digest(supplied.encode(), AUTH_TOKEN.encode()):
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("Invalid access token")
+    st.stop()
 BASE = os.getenv("API_URL", "http://127.0.0.1:8008")
 
 
 def api(path, method="GET", **kw):
     try:
         with httpx.Client(timeout=45) as client:
-            r = client.request(method, BASE + path, **kw)
+            r = client.request(
+                method,
+                BASE + path,
+                headers={"Authorization": "Bearer " + AUTH_TOKEN} if AUTH_TOKEN else {},
+                **kw,
+            )
         if r.is_error:
             st.error(r.json().get("detail", "Request failed"))
             return None
@@ -122,6 +142,23 @@ elif page == "Analysis workspace":
         st.info("Import a dataset first.")
         st.stop()
     d = st.selectbox("Dataset", datasets, format_func=lambda d: d["name"])
+    with st.expander("Plan from a natural-language request"):
+        goal = st.text_area("What would you like to investigate?", key="planning_goal")
+        if st.button("Resolve analytical task"):
+            proposed = api(
+                "/api/planning", "POST", json={"dataset_id": d["id"], "request": goal}
+            )
+            st.session_state["proposed_task"] = proposed
+        proposed = st.session_state.get("proposed_task")
+        if proposed:
+            for question in proposed.get("clarification", []):
+                st.info(question)
+            if proposed.get("task"):
+                st.json(proposed["task"], expanded=False)
+                if st.button("Start proposed task"):
+                    result = api("/api/analysis", "POST", json=proposed["task"])
+                    if result:
+                        st.success("Analysis queued: " + result["run_id"])
     with st.form("analysis"):
         request = st.text_area(
             "Analytical objective", "Describe the dataset and verify the findings"
@@ -153,12 +190,38 @@ elif page == "Analysis workspace":
         st.caption(
             "Offline mode executes explicit settings. Optional external providers receive the objective and plan metadata; no dataset rows."
         )
+        group_by = st.selectbox("Optional group column", [None] + d["columns"])
+        aggregate_column = st.selectbox(
+            "Optional aggregation column", [None] + d["columns"]
+        )
+        aggregation = st.selectbox("Group aggregation", ["mean", "sum", "count"])
+        transformations_text = st.text_area(
+            "Optional approved transformations (JSON)",
+            value="null",
+            help='Example: {"numeric_columns":["quantity"],"invalid_numeric":"missing","filters":[{"column":"quantity","operator":"gt","value":0}]}',
+        )
+        contract_text = st.text_area(
+            "Optional dataset contract (JSON)",
+            value='{"columns": [], "allow_duplicate_rows": true, "minimum_rows": 1}',
+            help="Column rules support kind, nullable, minimum, maximum, categories and unique.",
+        )
         submit = st.form_submit_button("Start analysis", type="primary")
     if submit:
+        try:
+            dataset_contract = json.loads(contract_text)
+            transformations = json.loads(transformations_text)
+        except ValueError:
+            st.error("Dataset contract must be valid JSON.")
+            st.stop()
         result = api(
             "/api/analysis",
             "POST",
             json=dict(
+                transformations=transformations,
+                group_by=group_by,
+                aggregate_column=aggregate_column,
+                aggregation=aggregation,
+                dataset_contract=dataset_contract,
                 dataset_id=d["id"],
                 request=request,
                 task_type=task,
@@ -422,6 +485,11 @@ else:
             report = api("/api/runs/" + key + "/report?format=markdown")
             if report:
                 st.markdown(report)
+            processed = api("/api/runs/" + key + "/processed-dataset")
+            if processed:
+                st.download_button(
+                    "Download processed dataset", processed, "processed.csv", "text/csv"
+                )
             for fmt in ["markdown", "html", "json", "csv"]:
                 data = api("/api/runs/" + key + "/export?format=" + fmt)
                 if data:

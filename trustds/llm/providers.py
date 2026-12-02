@@ -15,6 +15,7 @@ class OfflineProvider:
     mode = "offline deterministic"
     requests = 0
     tokens = 0
+    usage_available = True
 
     def plan(self, objective, steps):
         return Plan(
@@ -32,6 +33,7 @@ class CompatibleProvider:
         self.settings = settings
         self.requests = 0
         self.tokens = 0
+        self.usage_available = False
         if not settings.llm_model or not settings.llm_base_url:
             raise ProviderError("Configure LLM_MODEL and LLM_BASE_URL")
         url = urlparse(settings.llm_base_url)
@@ -87,7 +89,10 @@ class CompatibleProvider:
                         continue
                 response.raise_for_status()
                 data = response.json()
-                self.tokens += data.get("usage", {}).get("total_tokens", 0)
+                usage = data.get("usage", {}).get("total_tokens")
+                if isinstance(usage, int):
+                    self.tokens += usage
+                    self.usage_available = True
                 return schema.model_validate_json(
                     data["choices"][0]["message"]["content"]
                 )
@@ -107,10 +112,8 @@ class CompatibleProvider:
             + str([s.model_dump() for s in steps]),
             Plan,
         )
-        # External text can describe, but cannot change approved tool calls.
-        if [s.model_dump() for s in result.steps] != [s.model_dump() for s in steps]:
-            raise ProviderError("Provider altered approved plan")
-        result.mode = "external schema-only provider"
+        validate_schedule(result, steps)
+        result.mode = "external structured plan"
         return result
 
 
@@ -120,3 +123,18 @@ def provider(settings):
     if settings.llm_provider in ("openai", "groq", "compatible", "ollama"):
         return CompatibleProvider(settings)
     raise ProviderError("Unsupported provider")
+
+
+def validate_schedule(plan, approved_steps):
+    """Permit provider-chosen topological scheduling, never new or missing tools."""
+    approved = {s.operation: s for s in approved_steps}
+    if len(plan.steps) != len(approved) or {s.operation for s in plan.steps} != set(
+        approved
+    ):
+        raise ProviderError("Provider introduced, omitted or duplicated operations")
+    seen = set()
+    for step in plan.steps:
+        expected = approved[step.operation]
+        if step.model_dump() != expected.model_dump() or not set(step.inputs) <= seen:
+            raise ProviderError("Provider altered tool permissions or dependency order")
+        seen.add(step.operation)

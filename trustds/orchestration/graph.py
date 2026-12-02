@@ -20,7 +20,8 @@ class WorkflowState(TypedDict, total=False):
     failed_contracts: list[dict]
     recovery_attempts: int
     human_review: bool
-    tokens: int
+    tokens: int | None
+    requests: int
     elapsed: float
     errors: list[dict]
 
@@ -50,6 +51,7 @@ class Workflow:
         if any(a["validation_status"] != "valid" for a in inputs.values()):
             raise ValueError("Unverified input blocked")
         start = time.monotonic()
+        self.registry.checkpoint(self.run_id, name, None, "running")
         payload = op.compute(inputs)
         artifact = self.registry.register(
             self.run_id,
@@ -79,6 +81,12 @@ class Workflow:
                 valid=good,
             ),
         )
+        self.registry.checkpoint(
+            self.run_id,
+            name,
+            artifact["artifact_id"],
+            "verified" if good else "invalid",
+        )
         if not good:
             raise ValueError("Mandatory contract failed: " + name)
         return artifact
@@ -101,6 +109,15 @@ class Workflow:
 
     def run(self, resume=False):
         def planning(state):
+            prior = self.registry.logs(self.run_id, "plan")
+            if prior and [s["operation"] for s in prior[-1]["steps"]] == list(
+                self.operations
+            ):
+                return dict(
+                    plan=prior[-1],
+                    stage="execution",
+                    tokens=self.registry.get(self.run_id).get("tokens", 0),
+                )
             p = provider(self.settings)
             plan = p.plan(
                 self.task.request,
@@ -110,11 +127,17 @@ class Workflow:
                 ],
             )
             self.registry.log(self.run_id, "plan", plan.model_dump())
-            return dict(plan=plan.model_dump(), stage="execution", tokens=p.tokens)
+            return dict(
+                plan=plan.model_dump(),
+                stage="execution",
+                tokens=p.tokens if p.usage_available else None,
+                requests=p.requests,
+            )
 
         def execute(state):
+            self.verify_all()  # Never trust a prior validation flag after interruption.
             errors = []
-            for name in self.operations:
+            for name in [step["operation"] for step in state["plan"]["steps"]]:
                 current = self.registry.latest(self.run_id)
                 if name in current and current[name]["validation_status"] == "valid":
                     continue

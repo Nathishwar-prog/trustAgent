@@ -40,3 +40,30 @@ class UploadLimitMiddleware:
             await JSONResponse(
                 {"detail": "Request exceeds upload limit"}, status_code=413
             )(scope, receive, send)
+
+
+class TokenAuthMiddleware:
+    """Optional shared-token access control for this single-user deployment."""
+
+    def __init__(self, app, token):
+        self.app = app
+        self.token = token
+
+    async def __call__(self, scope, receive, send):
+        import secrets
+
+        if scope["type"] == "http" and self.token and scope.get("path") != "/health":
+            supplied = (
+                dict(scope.get("headers", []))
+                .get(b"authorization", b"")
+                .decode("utf-8", errors="replace")
+            )
+            if not secrets.compare_digest(
+                supplied.encode(), ("Bearer " + self.token).encode()
+            ):
+                return await JSONResponse(
+                    {"detail": "Authentication required"},
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )(scope, receive, send)
+        return await self.app(scope, receive, send)

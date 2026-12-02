@@ -11,7 +11,8 @@ from fastapi.responses import JSONResponse, Response
 from trustds.services.application import Application
 from trustds.schemas import Task, FaultRequest, ReviewRequest
 from benchmarks.faults import inject
-from trustds.security import UploadLimitMiddleware
+from trustds.security import UploadLimitMiddleware, TokenAuthMiddleware
+from trustds.llm.planning import PlanningRequest, resolve
 
 
 def create_app(service=None):
@@ -24,6 +25,7 @@ def create_app(service=None):
 
     api = FastAPI(title="TrustDS AI", version="0.1.0", lifespan=lifespan)
     api.state.service = app_service
+    api.add_middleware(TokenAuthMiddleware, token=app_service.settings.api_auth_token)
     api.add_middleware(
         UploadLimitMiddleware,
         max_bytes=(app_service.settings.max_upload_mb + 1) * 1024**2,
@@ -72,7 +74,22 @@ def create_app(service=None):
 
     @api.get("/api/datasets/{key}/versions")
     def versions(key: str):
-        return [app_service.registry.get(key, "dataset")]
+        original = app_service.registry.get(key, "dataset")
+        versions = [{"kind": "original", **original}]
+        for run in app_service.registry.list("run"):
+            if run["task"]["dataset_id"] == key:
+                versions.extend(
+                    {
+                        "kind": a["name"],
+                        "run_id": run["id"],
+                        "artifact_id": a["artifact_id"],
+                        "version": a["version"],
+                        "status": a["validation_status"],
+                    }
+                    for a in app_service.registry.artifacts(run["id"])
+                    if a["name"] in ("prepared", "cleaned")
+                )
+        return versions
 
     @api.get("/api/datasets/{key}/download")
     def download(key: str):
@@ -80,6 +97,12 @@ def create_app(service=None):
             app_service.dataframe(key).to_csv(index=False),
             media_type="text/csv",
             headers={"Content-Disposition": "attachment; filename=dataset.csv"},
+        )
+
+    @api.post("/api/planning")
+    def planning(body: PlanningRequest):
+        return resolve(
+            body, app_service.dataframe(body.dataset_id), app_service.settings
         )
 
     @api.post("/api/analysis", status_code=202)
@@ -113,6 +136,18 @@ def create_app(service=None):
         app_service.registry.get(key, "run")
         return nx.node_link_data(
             app_service.registry.graph(key, current=not history), edges="edges"
+        )
+
+    @api.get("/api/runs/{key}/processed-dataset")
+    def processed_dataset(key: str):
+        app_service.report(key, "json")
+        from trustds.data_science.ingestion import from_payload
+
+        artifact = app_service.registry.latest(key)["cleaned"]
+        return Response(
+            from_payload(artifact["payload"]).to_csv(index=False),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=processed.csv"},
         )
 
     @api.get("/api/runs/{key}/contracts")

@@ -78,3 +78,23 @@ def test_provider_secret_not_in_error(monkeypatch):
 def test_provider_endpoint_validation(url):
     with pytest.raises(ProviderError):
         CompatibleProvider(Settings(llm_model="configured", llm_base_url=url))
+
+
+def test_provider_schedule_rejects_untrusted_tools():
+    from trustds.llm.providers import validate_schedule
+    from trustds.schemas import Plan
+
+    steps = [
+        Step(operation="raw", agent="data_engineer"),
+        Step(operation="profile", agent="data_engineer", inputs=["raw"]),
+        Step(operation="count", agent="statistical_analyst", inputs=["raw"]),
+    ]
+    validate_schedule(Plan(objective="x", steps=[steps[0], steps[2], steps[1]]), steps)
+    with pytest.raises(ProviderError):
+        validate_schedule(
+            Plan(objective="x", steps=[steps[1], steps[0], steps[2]]), steps
+        )
+    with pytest.raises(ProviderError):
+        validate_schedule(
+            Plan(objective="x", steps=[Step(operation="shell", agent="unsafe")]), steps
+        )

@@ -75,6 +75,7 @@ def hypothesis(df, method, columns):
         if method in ("pearson", "spearman"):
             result = getattr(stats, method + "r")(a, b)
             effect = float(result.statistic)
+            dof = len(a) - 2
         elif method == "independent_t":
             result = stats.ttest_ind(a, b, equal_var=False)
             dof = float(result.df)
@@ -92,15 +93,30 @@ def hypothesis(df, method, columns):
             )
             notes.append("Rows must represent meaningful matched pairs.")
         elif method == "mannwhitney":
-            result = stats.mannwhitneyu(a, b, alternative="two-sided")
+            result = stats.mannwhitneyu(
+                a, b, alternative="two-sided", method="asymptotic", use_continuity=True
+            )
             effect = float(2 * result.statistic / (len(a) * len(b)) - 1)
         elif method == "anova":
             result = stats.f_oneway(*groups)
+            dof = [len(groups) - 1, sum(map(len, groups)) - len(groups)]
+            grand = np.concatenate(groups).mean()
+            between = sum(len(g) * (g.mean() - grand) ** 2 for g in groups)
+            within = sum(np.sum((g - g.mean()) ** 2) for g in groups)
+            effect = float(between / (between + within))
             notes.append(
                 "ANOVA assumes normal residuals and equal variances; use Kruskal when inappropriate."
             )
         elif method == "kruskal":
             result = stats.kruskal(*groups)
+            dof = len(groups) - 1
+            effect = float(
+                max(
+                    0,
+                    (result.statistic - len(groups) + 1)
+                    / (sum(map(len, groups)) - len(groups)),
+                )
+            )
         else:
             raise ValueError("Unsupported test")
         statistic, p = float(result.statistic), float(result.pvalue)

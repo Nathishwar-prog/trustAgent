@@ -15,6 +15,20 @@ The core local research workflow is implemented. The original specification is p
 | QA | Executed tests, end-to-end demo, API and Streamlit smoke checks; see engineering report |
 | Documentation | Setup, API, user/developer guides, academic report, diagrams and primary-source reference survey |
 
-Remaining scope includes live-provider experiments, broader configurable contracts, full independent validation of secondary metrics and all hypothesis calculations, hard process-level execution deadlines, authenticated public deployment, larger held-out fault families, database migrations, and Windows validation. Docker is intentionally not presented as working because no container validation was performed.
+## Completion update — 2026-12-02
 
-See `docs/engineering_report.md` for final command results and `docs/limitations.md` for precise constraints. No paid API calls or public application deployment were performed. GitHub source publication was explicitly requested by the user.
+Implemented since the initial prototype:
+- Independent descriptive, classification/regression metric and supported hypothesis-test calculations.
+- Configurable dataset contracts for types, bounds, categories, nullability and uniqueness.
+- Schema-grounded natural-language task proposals and constrained provider plan ordering.
+- Explicit filtering/numeric conversion, grouped aggregation and versioned processed dataset exports.
+- Real fitted-pipeline leakage evidence and faults that actually refit a model on held-out rows.
+- Spawned workers with hard deadlines/cancellation, Linux resource limits, persistent leases and bounded orphan recovery.
+- Versioned database migrations and backup command.
+- Optional bearer authentication, production configuration checks, Docker/Compose packaging and Linux/Windows CI.
+
+Verification: the expanded full suite passed **139 tests** and the isolated-worker end-to-end demo passed before the final grouped-planning addition. The final full rerun, refreshed benchmark and revised container build are running at publication time; their results are not claimed here. Earlier container builds succeeded, but container execution ran out of workspace disk. Only this task's images/build caches were removed; the build layout was simplified before retrying.
+
+Remaining verification/scope: live-provider experiments need credentials and an explicit request budget; Windows and final container execution require successful CI/checks; shared-token authentication is not multi-user authorization. Synthetic FaultBench results do not establish universal performance or research novelty. The original engineering report and benchmark results describe the initial version, not the new implementation.
+
+No paid API calls or public application deployment were performed. See `docs/limitations.md` for remaining limits.

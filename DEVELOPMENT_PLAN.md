@@ -9,3 +9,13 @@
 8. Evaluation: fault cases, controls, five execution policies and ablations. Acceptance: measured exports with separate ground truth.
 9. QA: security, recovery and regression tests; demo and experiment execution.
 10. Delivery: engineering/academic docs, reproducible dependency lock, CI, commit and authorized GitHub push.
+
+## Completion pass
+
+1. Extend independently recomputed contracts to every reported ML metric, descriptive statistic and supported hypothesis test; add configurable dataset domain contracts.
+2. Add schema-grounded natural-language task resolution with explicit clarification and provider-backed structured intent; retain an allowlisted execution graph.
+3. Isolate API execution in supervised child processes with hard wall-clock termination, cancellation and Linux resource caps; durable job leases and safe startup resume.
+4. Add transactional schema migrations and immutable operation completion checkpoints.
+5. Inject genuine all-row preprocessing/model fitting for leakage demonstrations; support reproducible provider-configurable baseline experiments without making unauthorized paid calls.
+6. Provide and verify Docker packaging and Linux/Windows CI where runners are available; document actual platform outcomes.
+7. Expand tests, rerun demo/benchmarks, update scope documentation, and push verified changes to the authorized repository.

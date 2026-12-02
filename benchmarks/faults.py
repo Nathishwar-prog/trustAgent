@@ -54,10 +54,36 @@ def inject(app, run_id, fault):
             p["text"] = "Unsupported causal claim"
             p["causal"] = True
         elif fault == "leakage":
-            p["fit_rows"] = list(
-                range(
-                    len(app.dataframe(app.registry.get(run_id)["task"]["dataset_id"]))
-                )
+            import hashlib
+            import uuid
+            import joblib
+            from sklearn.base import clone
+            from trustds.data_science.ml import pipeline_evidence
+            from trustds.data_science.ingestion import from_payload
+
+            data = (
+                from_payload(latest["prepared"]["payload"])
+                if "prepared" in latest
+                else app.dataframe(app.registry.get(run_id)["task"]["dataset_id"])
+            )
+            path = app.settings.storage_root / "models" / p["file"]
+            if (
+                path.parent.resolve()
+                != (app.settings.storage_root / "models").resolve()
+                or hashlib.sha256(path.read_bytes()).hexdigest() != p["sha256"]
+            ):
+                raise ValueError("Untrusted model")
+            leaked = clone(joblib.load(path)).fit(
+                data[p["features"]], data[p["target"]]
+            )
+            filename = uuid.uuid4().hex + ".joblib"
+            new_path = app.settings.storage_root / "models" / filename
+            joblib.dump(leaked, new_path)
+            p.update(
+                file=filename,
+                sha256=hashlib.sha256(new_path.read_bytes()).hexdigest(),
+                fit_rows=list(range(len(data))),
+                pipeline_state=pipeline_evidence(leaked),
             )
         elif fault == "metric":
             p["accuracy" if "accuracy" in p else "rmse"] += 0.2

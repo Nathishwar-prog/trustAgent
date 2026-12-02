@@ -10,7 +10,8 @@ import networkx as nx
 import pandas as pd
 from scipy.stats import t
 from trustds.config import Settings
-from trustds.schemas import Task
+from trustds.schemas import Task, Step
+from trustds.llm.providers import provider
 from trustds.services.application import Application
 from trustds.scar.engine import operation_graph
 from benchmarks.faults import FAULTS, inject
@@ -66,9 +67,13 @@ def semantic(payload):
     return payload
 
 
-def run_case(case, policy, root):
+def run_case(case, policy, root, provider_config=None):
     started = time.perf_counter()
-    settings = Settings(storage_root=root, llm_provider="offline")
+    settings = Settings(
+        storage_root=root,
+        isolated_workers=False,
+        **(provider_config or {"llm_provider": "offline"}),
+    )
     app = Application(settings)
     df = retail(case["seed"], 60)
     dataset = app.upload(df.to_csv(index=False).encode(), "retail.csv")
@@ -84,10 +89,21 @@ def run_case(case, policy, root):
     if policy == "single_agent":
         run = app.registry.put("run", dict(task=task.model_dump(), status="running"))
         workflow = app.workflow(run)
-        for name in workflow.operations:
-            workflow.execute(name)
+        planner = provider(settings)
+        plan = planner.plan(
+            task.request,
+            [
+                Step(operation=n, agent=o.agent, inputs=o.inputs)
+                for n, o in workflow.operations.items()
+            ],
+        )
+        app.registry.log(run, "plan", plan.model_dump())
+        for step in plan.steps:
+            workflow.execute(step.operation)
         record = app.registry.get(run)
         record["status"] = "verified"
+        record["tokens"] = planner.tokens if planner.usage_available else None
+        record["requests"] = planner.requests
         app.registry.put("run", record, run)
     else:
         run = app.create_run(task)
@@ -168,8 +184,9 @@ def run_case(case, policy, root):
         recovery_seconds=recovery["seconds"],
         recovery_operations=recovery["operations"],
         executed_operations=len(app.registry.logs(run, "execution")),
-        tokens=0,
-        token_mode="offline; no requests",
+        tokens=app.registry.get(run).get("tokens", 0),
+        requests=app.registry.get(run).get("requests", 0),
+        token_mode=settings.llm_provider,
         ground_truth_location=location,
         expected_affected=sorted(expected_affected),
         expected_unaffected=sorted(independent),
@@ -232,7 +249,12 @@ def summarize(rows):
                 mean_recovery_operations=(
                     mean(r["recovery_operations"] for r in faults) if faults else 0
                 ),
-                tokens=0,
+                tokens=(
+                    sum(r["tokens"] for r in group)
+                    if all(r["tokens"] is not None for r in group)
+                    else None
+                ),
+                requests=sum(r.get("requests", 0) for r in group),
             )
         )
     return result
@@ -243,7 +265,25 @@ def main():
     parser.add_argument("--output", default="experiments/faultbench")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--ablations", action="store_true")
+    parser.add_argument(
+        "--provider",
+        choices=["offline", "compatible", "openai", "groq", "ollama"],
+        default="offline",
+    )
+    parser.add_argument(
+        "--allow-paid",
+        action="store_true",
+        help="Explicitly authorize configured external requests",
+    )
+    parser.add_argument("--max-total-requests", type=int, default=0)
     args = parser.parse_args()
+    if args.provider != "offline" and (
+        not args.allow_paid or args.max_total_requests < 1
+    ):
+        parser.error(
+            "External benchmarks require --allow-paid and a positive --max-total-requests"
+        )
+    requests_used = 0
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     selected = (
@@ -258,7 +298,20 @@ def main():
     for case in selected:
         for policy in policies:
             with tempfile.TemporaryDirectory(prefix="trustds-bench-") as tmp:
-                row = run_case(case, policy, Path(tmp))
+                if (
+                    args.provider != "offline"
+                    and requests_used >= args.max_total_requests
+                ):
+                    raise RuntimeError(
+                        "Total provider request budget exhausted; completed raw records retained"
+                    )
+                config = {"llm_provider": args.provider}
+                if args.provider != "offline":
+                    config["max_llm_requests_per_run"] = min(
+                        3, args.max_total_requests - requests_used
+                    )
+                row = run_case(case, policy, Path(tmp), config)
+                requests_used += row.get("requests", 0)
                 rows.append(row)
             print(
                 case["case_id"],
@@ -275,7 +328,8 @@ def main():
     pd.DataFrame(summary).to_csv(out / "summary.csv", index=False)
     report = dict(
         configuration={
-            "mode": "offline deterministic",
+            "mode": args.provider,
+            "total_provider_requests": requests_used,
             "case_count": len(selected),
             "policies": policies,
             "seeds": sorted({c["seed"] for c in selected}),

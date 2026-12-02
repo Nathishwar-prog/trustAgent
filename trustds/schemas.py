@@ -1,13 +1,21 @@
 from typing import Any, Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, ConfigDict
+from trustds.contracts.domains import DatasetContract
+from trustds.data_science.transformations import Transformations
 
 
 class Task(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dataset_contract: DatasetContract = Field(default_factory=DatasetContract)
     dataset_id: str
     request: str = Field("Describe this dataset", max_length=2000)
     task_type: Literal["descriptive", "classification", "regression", "statistical"] = (
         "descriptive"
     )
+    transformations: Transformations | None = None
+    group_by: str | None = None
+    aggregate_column: str | None = None
+    aggregation: Literal["mean", "sum", "count"] = "mean"
     target: str | None = None
     features: list[str] | None = None
     forbidden_features: list[str] = Field(default_factory=list)
@@ -40,6 +48,16 @@ class Task(BaseModel):
             not self.statistic or len(self.columns) < 2
         ):
             raise ValueError("Choose a test and at least two columns")
+        if bool(self.group_by) != bool(self.aggregate_column):
+            raise ValueError(
+                "Grouped analysis needs a group column and an aggregation column"
+            )
+        if (
+            self.task_type == "statistical"
+            and self.statistic not in ("anova", "kruskal")
+            and len(self.columns) != 2
+        ):
+            raise ValueError("This test requires exactly two columns")
         return self
 
 

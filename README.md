@@ -16,7 +16,11 @@ TrustDS AI is a local research application for tabular analysis. Its SCAR engine
 - Controlled fault demonstrations, 20 injected cases plus 10 controls, five execution policies and four ablations.
 - Markdown, HTML, JSON and CSV reports; measured benchmark exports.
 
-This is a research prototype, not an unrestricted autonomous analyst. Offline planning follows explicit task settings. Read [limitations](docs/limitations.md) and [project status](PROJECT_STATUS.md) before making academic claims.
+This is a research prototype, not an unrestricted autonomous analyst. Natural-language task proposals resolve into explicit typed settings. Read [limitations](docs/limitations.md) and [project status](PROJECT_STATUS.md) before making academic claims.
+
+## Completion update
+
+Added configurable domain contracts, independent metric/test validators, natural-language task proposals, filtering/grouping, processed exports, isolated workers, crash recovery, database migrations, optional bearer authentication and Docker/Compose packaging. See [current verification and remaining limits](PROJECT_STATUS.md).
 
 ## Architecture
 

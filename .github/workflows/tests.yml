@@ -2,7 +2,11 @@ name: Offline verification
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,3 +18,9 @@ jobs:
       - run: python -m pip check
       - run: python -m pytest
       - run: python -m scripts.demo
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t trustds-ci .
+      - run: docker run --rm --network none --memory 4g trustds-ci python -m scripts.demo --root /tmp/demo

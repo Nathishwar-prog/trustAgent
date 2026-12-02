@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 from trustds.data_science.ingestion import frame_payload, from_payload, profile
 from trustds.data_science.statistics import describe, hypothesis
 from trustds.data_science import ml
+from trustds.data_science.transformations import prepare, aggregate
 
 
 @dataclass
@@ -31,16 +32,29 @@ def build_operations(df, task, settings, run_id):
         ops[name] = Operation(name, agent, inputs, fn, columns or [])
 
     add("raw", "data_engineer", [], lambda _: frame_payload(df))
+    data_key = "prepared" if task.transformations is not None else "raw"
+    if task.transformations is not None:
+        add(
+            "prepared",
+            "data_engineer",
+            ["raw"],
+            lambda p: prepare(from_payload(p["raw"]["payload"]), task.transformations),
+        )
+    analytical_df = (
+        from_payload(prepare(df, task.transformations))
+        if task.transformations is not None
+        else df
+    )
     add(
         "profile",
         "data_engineer",
-        ["raw"],
-        lambda p: profile(from_payload(p["raw"]["payload"])),
+        [data_key],
+        lambda p: profile(from_payload(p[data_key]["payload"])),
     )
-    for c in df.select_dtypes(include="number"):
+    for c in analytical_df.select_dtypes(include="number"):
 
         def clean(p, c=c):
-            raw = from_payload(p["raw"]["payload"])
+            raw = from_payload(p[data_key]["payload"])
             s = raw[c]
             median = float(s.median()) if s.notna().any() else 0.0
             return dict(
@@ -53,7 +67,7 @@ def build_operations(df, task, settings, run_id):
                 rationale="Descriptive demonstration imputation only; ML uses train-only pipeline",
             )
 
-        add("column:" + c, "data_engineer", ["raw"], clean, [c])
+        add("column:" + c, "data_engineer", [data_key], clean, [c])
         add(
             "stat:" + c,
             "statistical_analyst",
@@ -61,7 +75,24 @@ def build_operations(df, task, settings, run_id):
             lambda p, c=c: describe(p["column:" + c]["payload"]["values"]),
             [c],
         )
-    if {"quantity", "unit_price"} <= set(df):
+    column_inputs = [name for name in ops if name.startswith("column:")]
+
+    def cleaned(p):
+        frame = from_payload(p[data_key]["payload"])
+        for name in column_inputs:
+            frame[name[7:]] = p[name]["payload"]["values"]
+        return {
+            **frame_payload(frame),
+            "changed_columns": [
+                n[7:] for n in column_inputs if p[n]["payload"]["changed_rows"]
+            ],
+            "source_rows": p[data_key]["payload"].get(
+                "source_rows", p[data_key]["payload"]["index"]
+            ),
+        }
+
+    add("cleaned", "data_engineer", [data_key] + column_inputs, cleaned)
+    if {"quantity", "unit_price"} <= set(analytical_df):
 
         def revenue(p):
             q = p["column:quantity"]["payload"]["values"]
@@ -81,24 +112,39 @@ def build_operations(df, task, settings, run_id):
             revenue,
             ["quantity", "unit_price"],
         )
-    if "customer_id" in df:
+    if "customer_id" in analytical_df:
         add(
             "customers",
             "statistical_analyst",
-            ["raw"],
+            [data_key],
             lambda p: dict(
-                value=int(from_payload(p["raw"]["payload"])["customer_id"].nunique()),
+                value=int(
+                    from_payload(p[data_key]["payload"])["customer_id"].nunique()
+                ),
                 unit="customers",
             ),
             ["customer_id"],
+        )
+    if task.group_by:
+        add(
+            "grouped",
+            "statistical_analyst",
+            [data_key],
+            lambda p: aggregate(
+                from_payload(p[data_key]["payload"]),
+                task.group_by,
+                task.aggregate_column,
+                task.aggregation,
+            ),
+            [task.group_by, task.aggregate_column],
         )
     if task.task_type == "statistical":
         add(
             "hypothesis",
             "statistical_analyst",
-            ["raw"],
+            [data_key],
             lambda p: hypothesis(
-                from_payload(p["raw"]["payload"]), task.statistic, task.columns
+                from_payload(p[data_key]["payload"]), task.statistic, task.columns
             ),
             task.columns,
         )
@@ -106,13 +152,13 @@ def build_operations(df, task, settings, run_id):
         add(
             "split",
             "ml_engineer",
-            ["raw"],
-            lambda p: ml.split_data(from_payload(p["raw"]["payload"]), task),
+            [data_key],
+            lambda p: ml.split_data(from_payload(p[data_key]["payload"]), task),
         )
 
         def model(p):
             fitted, meta = ml.fit(
-                from_payload(p["raw"]["payload"]), task, p["split"]["payload"]
+                from_payload(p[data_key]["payload"]), task, p["split"]["payload"]
             )
             import uuid
 
@@ -123,7 +169,7 @@ def build_operations(df, task, settings, run_id):
             meta["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             return meta
 
-        add("model", "ml_engineer", ["raw", "split"], model)
+        add("model", "ml_engineer", [data_key, "split"], model)
 
         def load(p):
             meta = p["model"]["payload"]
@@ -140,10 +186,10 @@ def build_operations(df, task, settings, run_id):
         add(
             "predictions",
             "ml_engineer",
-            ["raw", "split", "model"],
+            [data_key, "split", "model"],
             lambda p: ml.predict(
                 load(p),
-                from_payload(p["raw"]["payload"]),
+                from_payload(p[data_key]["payload"]),
                 p["split"]["payload"],
                 p["model"]["artifact_id"],
             ),
@@ -157,10 +203,10 @@ def build_operations(df, task, settings, run_id):
         add(
             "explanation",
             "explainability",
-            ["raw", "split", "model"],
+            [data_key, "split", "model"],
             lambda p: ml.explain(
                 load(p),
-                from_payload(p["raw"]["payload"]),
+                from_payload(p[data_key]["payload"]),
                 p["split"]["payload"],
                 p["model"]["artifact_id"],
             ),
@@ -169,7 +215,7 @@ def build_operations(df, task, settings, run_id):
         n
         for n in ops
         if n.startswith("stat:")
-        or n in ("revenue", "customers", "metrics", "hypothesis")
+        or n in ("revenue", "customers", "metrics", "hypothesis", "grouped")
     ]
     for source in sources:
 

@@ -71,7 +71,8 @@ def frame_payload(df):
 
 
 def from_payload(p):
-    return pd.DataFrame(p["data"], columns=p["columns"], index=p["index"])
+    frame = pd.DataFrame(p["data"], columns=p["columns"], index=p["index"])
+    return frame.where(pd.notna(frame), np.nan)
 
 
 def profile(df):
